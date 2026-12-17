@@ -9,5 +9,3 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.11"
-      - key: LEARNBOT_PASSWORD
-        generateValue: true

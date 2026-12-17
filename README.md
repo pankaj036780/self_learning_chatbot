@@ -1,6 +1,6 @@
 # LearnBot AI
 
-A single-user Python chatbot for asking questions about text PDFs, recalling saved facts and reusing corrections after review. The free demo uses keyword retrieval and sentence extraction. It needs no paid API, GPU or Ollama. See [local setup](LOCAL.md) for optional model features on your PC.
+A Python chatbot for asking questions about text PDFs, recalling saved facts and reusing corrections after review. The free demo uses keyword retrieval and sentence extraction. It needs no paid API, GPU or Ollama. See [local setup](LOCAL.md) for optional model features on your PC.
 
 ## Deploy on Render
  
@@ -8,13 +8,13 @@ A single-user Python chatbot for asking questions about text PDFs, recalling sav
 
 
 1. Sign in at https://dashboard.render.com/ and choose New → Blueprint. Connect the GitHub repository and choose main.
-2. Check the plan is Free and deploy. Render generates LEARNBOT_PASSWORD automatically. Find it under the service’s Environment tab and keep it private.
-3. Open the assigned HTTPS URL. Sign in as learnbot using that password. Only /healthz is intended for anonymous health checks. Everyone with the password shares all chats, documents, corrections and deletion rights. Keep the password private.
+2. Check that the plan is Free and deploy.
+3. Open the HTTPS URL directly. No login is needed. Each browser profile shares one temporary session across tabs. The server keeps up to 128 sessions for up to one idle hour. Older sessions can be evicted. Refresh to start again.
 4. Try “Remember that my preferred language is Java”, start a new conversation and ask “What is my preferred language?” Then upload a small non-sensitive text PDF and ask about it.
 
 Render Free sleeps after 15 idle minutes. Waking can take about a minute. Sleep, restart or redeployment clears all cloud SQLite data. Keep originals on your PC. This demo has no separate user accounts or durable storage. Use small trusted PDFs. Avoid confidential data.
 
-If using New → Web Service manually, select Python and Free, then copy buildCommand and startCommand from render.yaml and set both listed environment variables. Do not use START.bat on Render.
+If using New → Web Service manually, select Python and Free, then copy buildCommand and startCommand from render.yaml and set the listed Python version. Do not use START.bat on Render.
 
 ## Verify locally
 
@@ -26,4 +26,4 @@ python -m unittest -v test_app
 python check_cloud.py
 ~~~
 
-The smoke test launches Uvicorn on loopback with a temporary password and database. It checks anonymous access, login, chat, history and state. For normal offline use run python app.py.
+The smoke test launches Uvicorn on loopback with temporary databases. It checks anonymous access, browser isolation, chat, history and state. For normal offline use run python app.py.

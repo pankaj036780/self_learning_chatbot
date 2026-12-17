@@ -23,8 +23,8 @@ RETRIEVAL = Retrieval(DATA)
 
 
 @contextmanager
-def db():
-    connection = sqlite3.connect(DB, timeout=30)
+def db(path=DB):
+    connection = sqlite3.connect(path, timeout=30)
     connection.row_factory = sqlite3.Row
     connection.execute('PRAGMA foreign_keys=ON')
     try:
@@ -34,13 +34,17 @@ def db():
         connection.close()
 
 
-with db() as c:
+def initialize(c):
     c.executescript('''CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, title TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat INTEGER REFERENCES chats(id) ON DELETE CASCADE, role TEXT, body TEXT, sources TEXT DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS memory(id INTEGER PRIMARY KEY, body TEXT UNIQUE);
     CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS chunks(id INTEGER PRIMARY KEY, doc INTEGER REFERENCES docs(id) ON DELETE CASCADE, page INTEGER, body TEXT);
     CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY, question TEXT, correction TEXT, status TEXT DEFAULT 'pending', rating INTEGER DEFAULT 0);''')
+
+
+with db() as c:
+    initialize(c)
 
 
 def rows(c, sql, args=()):
@@ -73,8 +77,12 @@ def dispatch(c, path, d):
         with fitz.open(stream=raw,filetype='pdf') as doc:
             require(not doc.needs_pass,'Password protected PDF')
             require(len(doc)<=500,'Maximum 500 pages')
+            total = 0
             for i,page in enumerate(doc):
                 words=page.get_text().split()
+                total += sum(map(len, words))
+                if os.getenv("LEARNBOT_CLOUD"):
+                    require(total <= 500000, "PDF text exceeds demo limit")
                 for j in range(0,len(words),120):
                     parts.append((i+1,' '.join(words[j:j+150])))
         require(parts,'No extractable text; scanned PDFs need OCR')
