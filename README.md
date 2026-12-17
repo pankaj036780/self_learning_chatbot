@@ -8,7 +8,7 @@ A single-user Python chatbot for asking questions about text PDFs, recalling sav
 
 
 1. Sign in at https://dashboard.render.com/ and choose New → Blueprint. Connect the GitHub repository and choose main.
-2. Check the plan is Free. Set LEARNBOT_PASSWORD in Render to a unique random ASCII password of at least 16 characters. Keep it out of GitHub and chat. Apply the blueprint.
+2. Check the plan is Free and deploy. Render generates LEARNBOT_PASSWORD automatically. Find it under the service’s Environment tab and keep it private.
 3. Open the assigned HTTPS URL. Sign in as learnbot using that password. Only /healthz is intended for anonymous health checks. Everyone with the password shares all chats, documents, corrections and deletion rights. Keep the password private.
 4. Try “Remember that my preferred language is Java”, start a new conversation and ask “What is my preferred language?” Then upload a small non-sensitive text PDF and ask about it.
 
