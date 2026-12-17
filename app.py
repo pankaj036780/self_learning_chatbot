@@ -6,6 +6,8 @@ import logging
 import os
 import sqlite3
 import threading
+import tempfile
+from urllib.parse import unquote
 import webbrowser
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +15,7 @@ from pathlib import Path
 
 from engine import Retrieval, generate, similarity
 from improve import extract_answer, memory_query
+from books import MAX_BYTES, index_schema, ingest, search
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv('LEARNBOT_DATA', str(ROOT / 'data')))
@@ -41,6 +44,7 @@ def initialize(c):
     CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS chunks(id INTEGER PRIMARY KEY, doc INTEGER REFERENCES docs(id) ON DELETE CASCADE, page INTEGER, body TEXT);
     CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY, question TEXT, correction TEXT, status TEXT DEFAULT 'pending', rating INTEGER DEFAULT 0);''')
+    index_schema(c)
 
 
 with db() as c:
@@ -70,28 +74,8 @@ def dispatch(c, path, d):
         kind = d['kind']; require(kind in ('memory','docs','chats','feedback'),'Invalid category')
         c.execute('DELETE FROM '+kind+' WHERE id=?',(int(d['id']),))
     elif path == '/api/upload':
-        import fitz
         raw = base64.b64decode(d['data'],validate=True)
-        require(raw.startswith(b'%PDF-') and len(raw)<=20_000_000,'Select a PDF under 20 MB')
-        parts=[]
-        with fitz.open(stream=raw,filetype='pdf') as doc:
-            require(not doc.needs_pass,'Password protected PDF')
-            require(len(doc)<=500,'Maximum 500 pages')
-            total = 0
-            for i,page in enumerate(doc):
-                words=page.get_text().split()
-                total += sum(map(len, words))
-                if os.getenv("LEARNBOT_CLOUD"):
-                    require(total <= 500000, "PDF text exceeds demo limit")
-                for j in range(0,len(words),120):
-                    parts.append((i+1,' '.join(words[j:j+150])))
-        require(parts,'No extractable text; scanned PDFs need OCR')
-        did=c.execute('INSERT INTO docs(name) VALUES (?)',(Path(d['name']).name[:200],)).lastrowid
-        c.executemany('INSERT INTO chunks(doc,page,body) VALUES (?,?,?)',[(did,*x) for x in parts])
-        # Build the semantic index during ingestion when configured.
-        if os.getenv('SEMANTIC')=='1':
-            RETRIEVAL.search('document overview',chunks(c))
-        return {'chunks':len(parts),'warning':RETRIEVAL.warning}
+        return ingest(c,d['name'],raw=raw)
     elif path == '/api/feedback':
         correction=d.get('correction','').strip(); rating=int(d.get('rating',0)); require(rating in (-1,0,1) and (correction or rating),'Provide feedback')
         c.execute('INSERT INTO feedback(question,correction,rating) VALUES (?,?,?)',(d['question'],correction,rating))
@@ -109,8 +93,8 @@ def dispatch(c, path, d):
         elif any(similarity(q,x['question'])>.65 for x in fixes):
             answer=next(x['correction'] for x in fixes if similarity(q,x['question'])>.65); mode='Approved correction'
         else:
-            sources=RETRIEVAL.search(q,chunks(c)); warning=RETRIEVAL.warning
-            if relevant: answer='From your saved memory:\n'+'\n'.join(relevant); sources=[]
+            sources=RETRIEVAL.search(q,chunks(c)) if os.getenv('SEMANTIC')=='1' and not os.getenv('LEARNBOT_CLOUD') else search(c,q); warning=RETRIEVAL.warning if os.getenv('SEMANTIC')=='1' and not os.getenv('LEARNBOT_CLOUD') else ''
+            if relevant: answer='### From your saved memory\n\n'+'\n'.join('- '+m for m in relevant); sources=[]
             elif sources: answer=extract_answer(q,sources)
             elif q.lower().strip('!?.') in ('hi','hello','hey'): answer='Hello! I am LearnerBot. Ask about a PDF, save a memory, or connect a language model.'
             else: answer='No matching local knowledge. Upload a relevant PDF, save a memory, or connect an LLM for general questions.'
@@ -118,7 +102,8 @@ def dispatch(c, path, d):
                 try:
                     answer=generate(q,history,relevant,sources); mode='LLM'
                 except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
-                    warning=(warning+'; ' if warning else '')+'LLM unavailable; showing local fallback: '+str(exc)
+                    logging.warning('LLM request failed: %s',type(exc).__name__)
+                    warning=(warning+'; ' if warning else '')+'AI service unavailable; showing local fallback.'
         if warning: answer+='\n\n[Service notice: '+warning+']'
         c.execute('UPDATE chats SET title=? WHERE id=? AND title="New conversation"',(q[:45],cid))
         c.execute('INSERT INTO messages(chat,role,body) VALUES (?,?,?)',(cid,'user',q))
@@ -141,10 +126,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(rows(c,'SELECT * FROM messages WHERE chat=? ORDER BY id',(int(self.path.split('/')[-1]),))); return
             if self.path!='/api/state':
                 self.send({'error':'Not found'},404); return
-            self.send({'chats':rows(c,'SELECT * FROM chats ORDER BY id DESC'),'memory':rows(c,'SELECT * FROM memory'),'docs':rows(c,'SELECT docs.*,count(chunks.id) AS chunks FROM docs LEFT JOIN chunks ON docs.id=chunks.doc GROUP BY docs.id'),'feedback':rows(c,'SELECT * FROM feedback ORDER BY id DESC'),'mode':'AI configured' if os.getenv('LLM_URL') else 'Extractive fallback','retrieval':RETRIEVAL.mode,'warning':RETRIEVAL.warning})
+            self.send({'chats':rows(c,'SELECT * FROM chats ORDER BY id DESC'),'memory':rows(c,'SELECT * FROM memory'),'docs':rows(c,'SELECT docs.*,count(chunks.id) AS chunks FROM docs LEFT JOIN chunks ON docs.id=chunks.doc GROUP BY docs.id'),'feedback':rows(c,'SELECT * FROM feedback ORDER BY id DESC'),'mode':'AI configured' if os.getenv('LLM_URL') else 'Extractive fallback','retrieval':RETRIEVAL.mode if os.getenv('SEMANTIC')=='1' else 'Indexed document search','warning':RETRIEVAL.warning})
 
     def do_POST(self):
         try:
+            if self.path=='/api/upload-book':
+                require(self.headers.get_content_type()=='application/pdf','PDF required')
+                n=int(self.headers.get('Content-Length',0))
+                require(0<n<=MAX_BYTES,'PDF exceeds 50 MB')
+                with tempfile.NamedTemporaryFile(suffix='.pdf',delete=False) as f:
+                    path=f.name
+                    try:
+                        remaining=n
+                        while remaining:
+                            block=self.rfile.read(min(remaining,65536))
+                            require(block,'Incomplete upload')
+                            f.write(block)
+                            remaining-=len(block)
+                        f.close()
+                        with LOCK, db() as c:
+                            result=ingest(c,unquote(self.headers.get('X-Filename','book.pdf')),filename=path)
+                        self.send(result)
+                    finally:
+                        Path(path).unlink(missing_ok=True)
+                return
             require(self.headers.get_content_type()=='application/json','JSON required')
             n=int(self.headers.get('Content-Length',0)); require(0<n<28_000_000,'Invalid request size')
             d=json.loads(self.rfile.read(n)); require(isinstance(d,dict),'JSON object required')
@@ -163,3 +168,4 @@ if __name__=='__main__':
     print('LearnerBot: '+url,flush=True)
     if os.getenv('NO_BROWSER')!='1': webbrowser.open(url)
     server.serve_forever()
+
