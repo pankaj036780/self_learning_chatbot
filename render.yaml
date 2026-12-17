@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: learnbot-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: uvicorn cloud:web --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: LEARNBOT_PASSWORD
+        sync: false
