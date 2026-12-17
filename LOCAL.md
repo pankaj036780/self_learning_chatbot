@@ -1,4 +1,4 @@
-# LearnBot AI v3 — UI and response update
+# LearnerBot v3 — UI and response update
 
 Stop v2 before starting. Extract this package. To retain existing records, copy the old data folder into the new project folder while both servers are stopped. Back up the old folder first.
 
@@ -10,7 +10,7 @@ AI mode synthesizes answers using an improved prompt. Local fallback ranks and d
 
 Run python -m unittest -v test_app to verify core workflows. Browser and actual Ollama/FAISS inference were not verified in the build environment.
 
-# LearnBot AI v2 — reconstructed showcase
+# LearnerBot v2 — reconstructed showcase
 Python 3.11 or 3.12 recommended, Windows 64-bit. Single-user localhost only.
 
 ## Quick start

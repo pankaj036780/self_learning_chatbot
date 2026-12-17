@@ -1,4 +1,4 @@
-# LearnBot AI
+# LearnerBot
 
 A Python chatbot for asking questions about text PDFs, recalling saved facts and reusing corrections after review. The free demo uses keyword retrieval and sentence extraction. It needs no paid API, GPU or Ollama. See [local setup](LOCAL.md) for optional model features on your PC.
 

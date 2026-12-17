@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert b"Public demo" in call("/")
         assert b"Public demo" in call("/",browser=b)
         cid=call("/api/new",{})["id"]
-        assert "Hello" in call("/api/ask",{"chat":cid,"q":"Hi"})["answer"]
+        assert "LearnerBot" in call("/api/ask",{"chat":cid,"q":"Hi"})["answer"]
         call("/api/memory",{"body":"private"})
         assert not call("/api/state",browser=b)["memory"]
         assert not call("/api/chat/"+str(cid),browser=b)

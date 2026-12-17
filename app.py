@@ -1,4 +1,4 @@
-"""LearnBot AI local REST application."""
+"""LearnerBot local REST application."""
 import base64
 import binascii
 import json
@@ -112,7 +112,7 @@ def dispatch(c, path, d):
             sources=RETRIEVAL.search(q,chunks(c)); warning=RETRIEVAL.warning
             if relevant: answer='From your saved memory:\n'+'\n'.join(relevant); sources=[]
             elif sources: answer=extract_answer(q,sources)
-            elif q.lower().strip('!?.') in ('hi','hello','hey'): answer='Hello! I am LearnBot AI. Ask about a PDF, save a memory, or connect a language model.'
+            elif q.lower().strip('!?.') in ('hi','hello','hey'): answer='Hello! I am LearnerBot. Ask about a PDF, save a memory, or connect a language model.'
             else: answer='No matching local knowledge. Upload a relevant PDF, save a memory, or connect an LLM for general questions.'
             if os.getenv('LLM_URL'):
                 try:
@@ -160,6 +160,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     port=int(os.getenv('PORT','8765')); url=f'http://127.0.0.1:{port}'
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    print('LearnBot AI: '+url,flush=True)
+    print('LearnerBot: '+url,flush=True)
     if os.getenv('NO_BROWSER')!='1': webbrowser.open(url)
     server.serve_forever()
