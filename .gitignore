@@ -1,0 +1,10 @@
+.venv/
+data/
+__pycache__/
+
+.env*
+*.db*
+*.sqlite*
+*.pem
+*.key
+*.pdf
